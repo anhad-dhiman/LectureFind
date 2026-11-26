@@ -1,0 +1,36 @@
+{
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0,
+    "analysis": {
+      "filter": {
+        "english_stop": {
+          "type": "stop",
+          "stopwords": "_english_"
+        },
+        "english_stemmer": {
+          "type": "stemmer",
+          "language": "english"
+        }
+      },
+      "analyzer": {
+        "lecture_english": {
+          "type": "custom",
+          "tokenizer": "standard",
+          "filter": ["lowercase", "english_stop", "english_stemmer"]
+        }
+      }
+    }
+  },
+  "mappings": {
+    "properties": {
+      "pageId":       { "type": "long" },
+      "lectureId":    { "type": "long" },
+      "lectureTitle": { "type": "text", "analyzer": "lecture_english" },
+      "fileName":     { "type": "keyword" },
+      "week":         { "type": "integer" },
+      "pageNumber":   { "type": "integer" },
+      "text":         { "type": "text", "analyzer": "lecture_english" }
+    }
+  }
+}

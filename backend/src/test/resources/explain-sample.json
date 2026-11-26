@@ -1,0 +1,61 @@
+{
+  "value": 14.71,
+  "description": "sum of:",
+  "details": [
+    {
+      "value": 14.71,
+      "description": "sum of:",
+      "details": [
+        {
+          "value": 6.86,
+          "description": "weight(text:robot in 23) [PerFieldSimilarity], result of:",
+          "details": [
+            {
+              "value": 6.86,
+              "description": "score(freq=2.0), computed as boost * idf * tf from:",
+              "details": [
+                { "value": 2.2, "description": "boost", "details": [] },
+                {
+                  "value": 4.26,
+                  "description": "idf, computed as log(1 + (N - n + 0.5) / (n + 0.5)) from:",
+                  "details": [
+                    { "value": 6, "description": "n, number of documents containing term", "details": [] },
+                    { "value": 460, "description": "N, total number of documents with field", "details": [] }
+                  ]
+                },
+                {
+                  "value": 0.73,
+                  "description": "tf, computed as freq / (freq + k1 * (1 - b + b * dl / avgdl)) from:",
+                  "details": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "value": 7.85,
+          "description": "weight(text:txt in 23) [PerFieldSimilarity], result of:",
+          "details": [
+            {
+              "value": 7.85,
+              "description": "score(freq=2.0), computed as boost * idf * tf from:",
+              "details": [
+                { "value": 2.2, "description": "boost", "details": [] },
+                { "value": 4.88, "description": "idf, computed as log(1 + (N - n + 0.5) / (n + 0.5)) from:", "details": [] },
+                { "value": 0.73, "description": "tf, computed as freq / (freq + k1 * (1 - b + b * dl / avgdl)) from:", "details": [] }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "value": 0.0,
+      "description": "match on required clause, product of:",
+      "details": [
+        { "value": 0.0, "description": "# clause", "details": [] },
+        { "value": 1.0, "description": "lectureId:[9 TO 9]", "details": [] }
+      ]
+    }
+  ]
+}

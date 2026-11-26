@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: lecturefind
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/lecturefind}
+    username: ${DB_USER:lecturefind}
+    password: ${DB_PASSWORD:lecturefind}
+  sql:
+    init:
+      mode: always   # runs schema.sql on startup (tables use IF NOT EXISTS)
+
+server:
+  port: ${PORT:8080}
+
+lecturefind:
+  # Folder with the lecture PDFs. Relative paths are resolved from where the app is started.
+  lectures-dir: ${LECTURES_DIR:../lectures}
+  elastic:
+    url: ${ES_URL:http://localhost:9200}
+    index: lecture-pages
+  boilerplate:
+    min-fraction: 0.35   # a line on >= 35% of a lecture's pages is treated as a footer/header
+    min-pages: 5
