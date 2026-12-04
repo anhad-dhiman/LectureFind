@@ -35,6 +35,12 @@ public class IngestService {
 
     private static final Logger log = LoggerFactory.getLogger(IngestService.class);
 
+    /**
+     * Version of what ingest stores. Lectures stored by an older version are re-extracted on the next
+     * sync even if the PDF did not change. Version 2 added slide titles.
+     */
+    public static final int INGEST_VERSION = 2;
+
     private final LectureFindProperties props;
     private final LectureRepository repository;
     private final PdfTextExtractor extractor;
@@ -70,18 +76,25 @@ public class IngestService {
             try {
                 String sha = sha256(pdf);
                 Optional<Lecture> existing = repository.findByFileName(fileName);
-                if (existing.isPresent() && existing.get().sha256().equals(sha)) {
+                if (existing.isPresent() && existing.get().sha256().equals(sha)
+                        && existing.get().ingestVersion() >= INGEST_VERSION) {
                     unchanged++;
                     continue;
                 }
                 List<String> rawPages = extractor.extractPages(pdf.toFile());
                 String title = LectureTitles.fromFirstPage(rawPages.isEmpty() ? "" : rawPages.get(0), fileName);
-                List<String> cleanPages = boilerplateRemover.clean(rawPages).stream().map(TextCleaner::clean).toList();
+                List<String> withoutBoilerplate = boilerplateRemover.clean(rawPages);
+                // slide titles are taken before TextCleaner, while bullets and line breaks still mark where the heading ends
+                List<String> slideTitles = withoutBoilerplate.stream().map(LectureTitles::slideTitle).toList();
+                List<String> cleanPages = withoutBoilerplate.stream().map(TextCleaner::clean).toList();
 
                 tx.executeWithoutResult(status -> {
                     existing.ifPresent(l -> repository.delete(l.id()));
-                    repository.insert(fileName, title, sha, cleanPages);
+                    repository.insert(fileName, title, sha, cleanPages, slideTitles, INGEST_VERSION);
                 });
+                if (existing.isPresent() && existing.get().sha256().equals(sha)) {
+                    log.info("Re-extracting {} because it was stored by ingest version {}", fileName, existing.get().ingestVersion());
+                }
                 (existing.isPresent() ? updated : added).add(fileName);
                 log.info("Ingested {} ({} pages): {}", fileName, cleanPages.size(), title);
             } catch (Exception e) {

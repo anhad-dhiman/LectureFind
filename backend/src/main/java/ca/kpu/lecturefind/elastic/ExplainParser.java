@@ -64,7 +64,15 @@ public final class ExplainParser {
         }
     }
 
-    /** "weight(text:robot in 23) [...]" gives "robot"; "weight(Synonym(text:ir text:inform) in 3)" gives "Synonym(...)". */
+    /**
+     * Readable term of a "weight(...)" node, without the field name, so the same term in text and
+     * slideTitle adds up to one entry:
+     * <pre>
+     *   weight(text:robot in 23)                         robot
+     *   weight(Synonym(text:ir text:inform) in 3)        ir | inform        (synonyms matched as one term)
+     *   weight(text:"less space" in 3)                   "less space"       (multi-word synonym, phrase)
+     * </pre>
+     */
     static String termOf(String description) {
         int end = description.lastIndexOf(" in ");
         if (end <= 7) {
@@ -72,7 +80,14 @@ public final class ExplainParser {
         }
         String inner = description.substring(7, end);
         Matcher m = FIELD_TERM.matcher(inner);
-        return m.matches() ? m.group(1) : inner;
+        if (m.matches()) {
+            return m.group(1);
+        }
+        if (inner.startsWith("Synonym(") && inner.endsWith(")")) {
+            inner = inner.substring("Synonym(".length(), inner.length() - 1).replaceAll("\\b\\w+:", "");
+            return String.join(" | ", inner.strip().split("\\s+"));
+        }
+        return inner.replaceAll("\\b\\w+:", "");
     }
 
     private static double findIdf(JsonNode node) {

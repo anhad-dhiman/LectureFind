@@ -10,8 +10,12 @@ async function getJson(url, options) {
   return response.json();
 }
 
-export function search(query, { k = 10, lectureId = null, signal } = {}) {
-  const params = new URLSearchParams({ q: query, k: String(k) });
+/**
+ * mode: 'baseline' (plain BM25, the original engine) or 'improved'
+ * (synonyms, slide titles, tuned BM25, cover/outline penalty, duplicates collapsed).
+ */
+export function search(query, { k = 10, lectureId = null, mode = 'improved', signal } = {}) {
+  const params = new URLSearchParams({ q: query, k: String(k), mode });
   if (lectureId) params.set('lectureId', String(lectureId));
   return getJson(`/api/search?${params}`, { signal });
 }

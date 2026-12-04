@@ -28,6 +28,12 @@ public class ElasticClient {
     /** Name of the analyzer defined in resources/elastic/lecture-pages.json. */
     public static final String ANALYZER = "lecture_english";
 
+    /** Search-time analyzer of the improved index (synonyms + question words removed), in lecture-pages-v2.json. */
+    public static final String IMPROVED_SEARCH_ANALYZER = "lecture_search";
+
+    /** The improved index is the baseline index name plus this suffix, e.g. lecture-pages-v2. */
+    public static final String IMPROVED_SUFFIX = "-v2";
+
     private static final MediaType NDJSON = MediaType.parseMediaType("application/x-ndjson");
 
     private final RestClient http;
@@ -40,8 +46,14 @@ public class ElasticClient {
         this.index = props.elastic().index();
     }
 
+    /** Baseline index (unchanged mapping). */
     public String index() {
         return index;
+    }
+
+    /** Improved index (slide titles, synonyms, tuned BM25), built from the same PostgreSQL data. */
+    public String improvedIndex() {
+        return index + IMPROVED_SUFFIX;
     }
 
     /** GET / : cluster name and version. */
@@ -51,6 +63,11 @@ public class ElasticClient {
 
     /** DELETE /{index} (if it exists), then PUT /{index} with the given settings and mappings. */
     public void recreateIndex(String settingsAndMappingsJson) {
+        recreateIndex(index, settingsAndMappingsJson);
+    }
+
+    /** Same as {@link #recreateIndex(String)} for a named index. */
+    public void recreateIndex(String index, String settingsAndMappingsJson) {
         http.delete().uri("/{index}", index)
                 .exchange((request, response) -> response.getStatusCode().value()); // 404 = did not exist, fine
         http.put().uri("/{index}", index)
@@ -68,6 +85,11 @@ public class ElasticClient {
      * @return list of error messages (empty when everything was indexed)
      */
     public List<String> bulkIndex(Map<String, Map<String, Object>> docs) {
+        return bulkIndex(index, docs);
+    }
+
+    /** Same as {@link #bulkIndex(Map)} for a named index. */
+    public List<String> bulkIndex(String index, Map<String, Map<String, Object>> docs) {
         StringBuilder ndjson = new StringBuilder();
         for (Map.Entry<String, Map<String, Object>> doc : docs.entrySet()) {
             ndjson.append(toJson(Map.of("index", Map.of("_index", index, "_id", doc.getKey())))).append('\n');
@@ -93,6 +115,11 @@ public class ElasticClient {
 
     /** POST /{index}/_search with the given request body. */
     public JsonNode search(Map<String, Object> body) {
+        return search(index, body);
+    }
+
+    /** POST /{index}/_search on a named index. */
+    public JsonNode search(String index, Map<String, Object> body) {
         return http.post().uri("/{index}/_search", index)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(toJson(body))
@@ -102,9 +129,14 @@ public class ElasticClient {
 
     /** POST /{index}/_analyze : shows which terms the analyzer makes from some text. */
     public List<String> analyze(String text) {
+        return analyze(index, ANALYZER, text);
+    }
+
+    /** POST /{index}/_analyze with a named analyzer of that index. */
+    public List<String> analyze(String index, String analyzer, String text) {
         JsonNode response = http.post().uri("/{index}/_analyze", index)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(toJson(Map.of("analyzer", ANALYZER, "text", text)))
+                .body(toJson(Map.of("analyzer", analyzer, "text", text)))
                 .retrieve()
                 .body(JsonNode.class);
         List<String> terms = new ArrayList<>();

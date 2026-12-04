@@ -1,0 +1,77 @@
+{
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0,
+    "similarity": {
+      "lecture_bm25": {
+        "type": "BM25",
+        "k1": 1.2,
+        "b": 0.35
+      }
+    },
+    "analysis": {
+      "filter": {
+        "english_stop": {
+          "type": "stop",
+          "stopwords": "_english_"
+        },
+        "question_stop": {
+          "type": "stop",
+          "stopwords": ["how", "what", "which", "why", "when", "who", "whom", "does", "do", "did",
+                        "explain", "define", "difference", "between"]
+        },
+        "english_stemmer": {
+          "type": "stemmer",
+          "language": "english"
+        },
+        "lecture_synonyms": {
+          "type": "synonym_graph",
+          "lenient": true,
+          "synonyms": [
+            "comes first, ranks first, ranked first, ranking, rank",
+            "less space, smaller, save space, takes less space, take up less space, compression, compress",
+            "measuring, measure, evaluating, evaluate, evaluation, effectiveness",
+            "words, word, terms, term",
+            "niche searches, long tail, small volume",
+            "root form, root forms, stemming, lemmatization",
+            "crawler, spider, bot, robot",
+            "seo, search engine optimization",
+            "ir, information retrieval",
+            "vocabulary size, number of terms, heaps law",
+            "rare, infrequent",
+            "idf, inverse document frequency",
+            "duplicate, duplicates, copies"
+          ]
+        }
+      },
+      "analyzer": {
+        "lecture_english": {
+          "type": "custom",
+          "tokenizer": "standard",
+          "filter": ["lowercase", "english_stop", "english_stemmer"]
+        },
+        "lecture_search": {
+          "type": "custom",
+          "tokenizer": "standard",
+          "filter": ["lowercase", "lecture_synonyms", "english_stop", "question_stop", "english_stemmer"]
+        }
+      }
+    }
+  },
+  "mappings": {
+    "properties": {
+      "pageId":       { "type": "long" },
+      "lectureId":    { "type": "long" },
+      "lectureTitle": { "type": "text", "analyzer": "lecture_english" },
+      "fileName":     { "type": "keyword" },
+      "week":         { "type": "integer" },
+      "pageNumber":   { "type": "integer" },
+      "text":         { "type": "text", "analyzer": "lecture_english", "search_analyzer": "lecture_search",
+                        "similarity": "lecture_bm25" },
+      "slideTitle":   { "type": "text", "analyzer": "lecture_english", "search_analyzer": "lecture_search",
+                        "similarity": "lecture_bm25" },
+      "pageKind":     { "type": "keyword" },
+      "dupGroup":     { "type": "keyword" }
+    }
+  }
+}

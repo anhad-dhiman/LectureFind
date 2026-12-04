@@ -5,15 +5,25 @@ import PdfViewer from './components/PdfViewer.jsx';
 
 const EXAMPLES = ['inverted index', 'BM25', 'canonical url', 'edit distance', 'robots.txt', 'tf-idf weighting'];
 
+const MODES = [
+  { value: 'baseline', label: 'Baseline', hint: 'Plain BM25 on the page text (the original engine)' },
+  { value: 'improved', label: 'Improved', hint: 'Synonyms, slide titles, tuned BM25, cover/outline penalty, duplicates collapsed' },
+];
+
 function readUrl() {
   const params = new URLSearchParams(window.location.search);
-  return { q: params.get('q') ?? '', lecture: params.get('lecture') ?? '' };
+  return {
+    q: params.get('q') ?? '',
+    lecture: params.get('lecture') ?? '',
+    mode: params.get('mode') === 'baseline' ? 'baseline' : 'improved',
+  };
 }
 
 export default function App() {
   const initial = readUrl();
   const [query, setQuery] = useState(initial.q);
   const [lectureId, setLectureId] = useState(initial.lecture);
+  const [mode, setMode] = useState(initial.mode);
   const [result, setResult] = useState(null);
   const [selected, setSelected] = useState(null);
   const [error, setError] = useState('');
@@ -36,6 +46,7 @@ export default function App() {
     const params = new URLSearchParams();
     if (q) params.set('q', q);
     if (lectureId) params.set('lecture', lectureId);
+    if (mode !== 'improved') params.set('mode', mode);
     const qs = params.toString();
     window.history.replaceState(null, '', qs ? `?${qs}` : window.location.pathname);
 
@@ -47,7 +58,7 @@ export default function App() {
     const controller = new AbortController();
     const timer = setTimeout(() => {
       setLoading(true);
-      search(q, { k: 20, lectureId: lectureId || null, signal: controller.signal })
+      search(q, { k: 20, lectureId: lectureId || null, mode, signal: controller.signal })
         .then((res) => {
           setResult(res);
           setSelected(res.hits[0] ?? null);
@@ -62,7 +73,7 @@ export default function App() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, lectureId]);
+  }, [query, lectureId, mode]);
 
   // keyboard: "/" focuses the search box, arrow keys move through results
   useEffect(() => {
@@ -116,6 +127,22 @@ export default function App() {
             ))}
           </select>
         </form>
+
+        <div className="modes" role="radiogroup" aria-label="Ranking">
+          {MODES.map((m) => (
+            <button
+              key={m.value}
+              type="button"
+              role="radio"
+              aria-checked={mode === m.value}
+              className={`modes__option ${mode === m.value ? 'modes__option--on' : ''}`}
+              title={m.hint}
+              onClick={() => setMode(m.value)}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
       </header>
 
       {error && <div className="error">{error}</div>}
@@ -157,7 +184,8 @@ export default function App() {
         <main className="workspace">
           <section className="results" aria-live="polite">
             <p className="results__meta">
-              <strong>{result.totalHits}</strong> {result.totalHits === 1 ? 'page matches' : 'pages match'} · {result.tookMs.toFixed(2)} ms
+              <strong>{result.totalHits}</strong> {result.totalHits === 1 ? 'page matches' : 'pages match'} · {result.tookMs.toFixed(2)} ms ·{' '}
+              <span className={`results__mode results__mode--${result.mode}`}>{result.mode}</span>
               {result.terms.length > 0 && (
                 <span className="results__terms">
                   {' '}· searched for{' '}

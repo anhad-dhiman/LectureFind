@@ -19,3 +19,10 @@ CREATE TABLE IF NOT EXISTS page (
     text        TEXT   NOT NULL,               -- cleaned text, boilerplate removed
     UNIQUE (lecture_id, page_number)
 );
+
+-- Added for the improved search mode.
+-- slide_title: first line of each slide (its heading), searched with a small boost in mode=improved.
+-- ingest_version: lectures stored by an older version of the ingest code are re-extracted on the next sync,
+-- so new fields such as slide_title get filled in without wiping the database.
+ALTER TABLE page    ADD COLUMN IF NOT EXISTS slide_title    TEXT NOT NULL DEFAULT '';
+ALTER TABLE lecture ADD COLUMN IF NOT EXISTS ingest_version INT  NOT NULL DEFAULT 1;

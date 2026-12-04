@@ -29,6 +29,8 @@ import java.util.Map;
  *   "explain": true                                                 // BM25 breakdown per hit
  * }
  * </pre>
+ *
+ * With mode=improved it searches lecture-pages-v2 instead, see {@link #buildImprovedRequest}.
  */
 @Service
 public class SearchService {
@@ -36,6 +38,17 @@ public class SearchService {
     public static final int MAX_RESULTS = 100;
     private static final List<String> SOURCE_FIELDS =
             List.of("pageId", "lectureId", "lectureTitle", "fileName", "week", "pageNumber", "text");
+    private static final List<String> IMPROVED_SOURCE_FIELDS =
+            List.of("pageId", "lectureId", "lectureTitle", "fileName", "week", "pageNumber", "text", "slideTitle", "pageKind");
+
+    /** Improved mode: weight of a slide-title match relative to a text match. */
+    static final double SLIDE_TITLE_BOOST = 0.25;
+    /** Improved mode: a page matching at least this share of the query terms gets an extra boost. */
+    static final String MOST_TERMS = "75%";
+    /** Improved mode: size of that extra boost, relative to the main text match (0.5 = up to 1.5x). */
+    static final double MOST_TERMS_BOOST = 0.5;
+    /** Improved mode: score multiplier for cover and outline slides. */
+    static final double COVER_OUTLINE_PENALTY = 0.5;
 
     private final ElasticClient elastic;
 
@@ -43,15 +56,26 @@ public class SearchService {
         this.elastic = elastic;
     }
 
+    /** Baseline search (the original engine). */
     public SearchResponse search(String query, int k, Long lectureId) {
+        return search(query, k, lectureId, SearchMode.BASELINE);
+    }
+
+    public SearchResponse search(String query, int k, Long lectureId, SearchMode mode) {
         String q = query == null ? "" : query.strip();
         if (q.isEmpty()) {
-            return new SearchResponse(q, List.of(), Map.of(), 0, 0, List.of());
+            return new SearchResponse(q, List.of(), Map.of(), 0, 0, List.of(), mode.label());
         }
         int size = Math.max(1, Math.min(k, MAX_RESULTS));
+        boolean improved = mode == SearchMode.IMPROVED;
 
-        JsonNode response = elastic.search(buildRequest(q, size, lectureId));
-        List<String> terms = elastic.analyze(q); // what the analyzer turned the query into, for display
+        JsonNode response = improved
+                ? elastic.search(elastic.improvedIndex(), buildImprovedRequest(q, size, lectureId))
+                : elastic.search(buildRequest(q, size, lectureId));
+        // what the analyzer turned the query into, for display
+        List<String> terms = improved
+                ? elastic.analyze(elastic.improvedIndex(), ElasticClient.IMPROVED_SEARCH_ANALYZER, q)
+                : elastic.analyze(q);
 
         Map<String, Double> idf = new LinkedHashMap<>();
         List<HitDto> hits = new ArrayList<>();
@@ -75,11 +99,18 @@ public class SearchService {
                     src.path("pageNumber").asInt(),
                     hit.path("_score").asDouble(),
                     ExplainParser.termScores(explanation),
-                    snippet));
+                    snippet,
+                    improved ? src.path("slideTitle").asText("") : null,
+                    improved ? src.path("pageKind").asText(PageFeatures.CONTENT) : null,
+                    improved && isCoverOrOutline(src.path("pageKind").asText("")) ? COVER_OUTLINE_PENALTY : 1.0));
         }
         int total = response.path("hits").path("total").path("value").asInt();
         double tookMs = response.path("took").asDouble();
-        return new SearchResponse(q, terms, idf, total, tookMs, hits);
+        return new SearchResponse(q, terms, idf, total, tookMs, hits, mode.label());
+    }
+
+    private static boolean isCoverOrOutline(String kind) {
+        return PageFeatures.COVER.equals(kind) || PageFeatures.OUTLINE.equals(kind);
     }
 
     /** Builds the search request body; see the class comment for the JSON it produces. */
@@ -107,6 +138,65 @@ public class SearchService {
         body.put("query", Map.of("bool", bool));
         body.put("highlight", highlight);
         body.put("explain", true);
+        return body;
+    }
+
+    /**
+     * The improved request, against lecture-pages-v2:
+     * <pre>
+     * {
+     *   "query": {
+     *     "function_score": {
+     *       "query": {
+     *         "bool": {
+     *           "must":   { "multi_match": { "query": q, "fields": ["text", "slideTitle^0.25"], "type": "most_fields" } },
+     *           "should": [ { "match": { "text": { "query": q, "minimum_should_match": "75%", "boost": 0.5 } } } ],
+     *           "filter": [ { "term": { "lectureId": 9 } } ]
+     *         }
+     *       },
+     *       "functions": [ { "filter": { "terms": { "pageKind": ["cover", "outline"] } }, "weight": 0.5 } ],
+     *       "score_mode": "multiply", "boost_mode": "multiply"
+     *     }
+     *   },
+     *   "collapse": { "field": "dupGroup" },
+     *   "highlight": { ... }, "explain": true
+     * }
+     * </pre>
+     * The text and slideTitle fields use the lecture_search analyzer at query time (synonyms, question
+     * words removed) and BM25 with b = 0.35; both are set in lecture-pages-v2.json, not here.
+     */
+    Map<String, Object> buildImprovedRequest(String q, int size, Long lectureId) {
+        Map<String, Object> multiMatch = new LinkedHashMap<>();
+        multiMatch.put("query", q);
+        multiMatch.put("fields", List.of("text", "slideTitle^" + SLIDE_TITLE_BOOST));
+        multiMatch.put("type", "most_fields");
+
+        Map<String, Object> mostTerms = new LinkedHashMap<>();
+        mostTerms.put("query", q);
+        mostTerms.put("minimum_should_match", MOST_TERMS);
+        mostTerms.put("boost", MOST_TERMS_BOOST);
+
+        Map<String, Object> bool = new LinkedHashMap<>();
+        bool.put("must", Map.of("multi_match", multiMatch));
+        bool.put("should", List.of(Map.of("match", Map.of("text", mostTerms))));
+        if (lectureId != null) {
+            bool.put("filter", List.of(Map.of("term", Map.of("lectureId", lectureId))));
+        }
+
+        Map<String, Object> penalty = new LinkedHashMap<>();
+        penalty.put("filter", Map.of("terms", Map.of("pageKind", List.of(PageFeatures.COVER, PageFeatures.OUTLINE))));
+        penalty.put("weight", COVER_OUTLINE_PENALTY);
+
+        Map<String, Object> functionScore = new LinkedHashMap<>();
+        functionScore.put("query", Map.of("bool", bool));
+        functionScore.put("functions", List.of(penalty));
+        functionScore.put("score_mode", "multiply");
+        functionScore.put("boost_mode", "multiply");
+
+        Map<String, Object> body = buildRequest(q, size, lectureId);
+        body.put("_source", IMPROVED_SOURCE_FIELDS);
+        body.put("query", Map.of("function_score", functionScore));
+        body.put("collapse", Map.of("field", "dupGroup"));
         return body;
     }
 }

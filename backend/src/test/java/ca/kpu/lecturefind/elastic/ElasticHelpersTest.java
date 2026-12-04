@@ -36,7 +36,9 @@ class ElasticHelpersTest {
     @Test
     void explainParserReadsTermNames() {
         assertEquals("robot", ExplainParser.termOf("weight(text:robot in 23) [PerFieldSimilarity], result of:"));
-        assertEquals("Synonym(text:ir text:inform)", ExplainParser.termOf("weight(Synonym(text:ir text:inform) in 3) [PerFieldSimilarity]"));
+        assertEquals("ir | inform", ExplainParser.termOf("weight(Synonym(text:ir text:inform) in 3) [PerFieldSimilarity]"));
+        assertEquals("robot", ExplainParser.termOf("weight(slideTitle:robot in 23) [PerFieldSimilarity], result of:"));
+        assertEquals("\"less space\"", ExplainParser.termOf("weight(text:\"less space\" in 7) [PerFieldSimilarity], result of:"));
     }
 
     @Test
@@ -68,5 +70,26 @@ class ElasticHelpersTest {
 
         Map<String, Object> withFilter = service.buildRequest("robots.txt", 10, 9L);
         assertTrue(withFilter.toString().contains("filter=[{term={lectureId=9}}]"));
+    }
+
+    @Test
+    void improvedRequestAddsTitleBoostMostTermsPenaltyAndCollapse() {
+        SearchService service = new SearchService(null);
+        String body = service.buildImprovedRequest("robots.txt", 10, 9L).toString();
+        assertTrue(body.contains("function_score"));
+        assertTrue(body.contains("fields=[text, slideTitle^0.25]"));
+        assertTrue(body.contains("minimum_should_match=75%"));
+        assertTrue(body.contains("pageKind=[cover, outline]"));
+        assertTrue(body.contains("weight=0.5"));
+        assertTrue(body.contains("collapse={field=dupGroup}"));
+        assertTrue(body.contains("filter=[{term={lectureId=9}}]"));
+        assertTrue(body.contains("explain=true"));
+    }
+
+    @Test
+    void searchModeDefaultsToBaseline() {
+        assertEquals(SearchMode.IMPROVED, SearchMode.parse("Improved"));
+        assertEquals(SearchMode.BASELINE, SearchMode.parse(null));
+        assertEquals(SearchMode.BASELINE, SearchMode.parse("anything"));
     }
 }

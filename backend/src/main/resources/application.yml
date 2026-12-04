@@ -21,3 +21,9 @@ lecturefind:
   boilerplate:
     min-fraction: 0.35   # a line on >= 35% of a lecture's pages is treated as a footer/header
     min-pages: 5
+  eval:
+    # Optional: read the evaluation judgments from this file instead of the packaged copy,
+    # so you can edit them and re-run GET /api/eval without rebuilding. Empty = use resources/eval/qrels.json.
+    qrels-file: ${QRELS_FILE:}
+    # Optional: the held-out judgments (GET /api/eval?set=holdout). Empty = use resources/eval/qrels-holdout.json.
+    holdout-file: ${QRELS_HOLDOUT_FILE:}

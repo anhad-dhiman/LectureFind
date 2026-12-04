@@ -1,6 +1,7 @@
 package ca.kpu.lecturefind.web;
 
 import ca.kpu.lecturefind.elastic.ElasticClient;
+import ca.kpu.lecturefind.elastic.SearchMode;
 import ca.kpu.lecturefind.elastic.SearchService;
 import ca.kpu.lecturefind.ingest.LectureTitles;
 import ca.kpu.lecturefind.search.LibraryService;
@@ -34,7 +35,8 @@ import java.util.List;
  * REST API.
  *
  * <pre>
- *   GET  /api/search?q=inverted+index&amp;k=10&amp;lectureId=3   ranked pages (from Elasticsearch)
+ *   GET  /api/search?q=inverted+index&amp;k=10&amp;lectureId=3&amp;mode=improved
+ *                                                         ranked pages; mode=baseline (default) or improved
  *   GET  /api/lectures                                    all lectures
  *   GET  /api/lectures/{id}/pdf                           the PDF file (open at #page=N)
  *   GET  /api/pages/{id}                                  extracted text of one page
@@ -62,8 +64,9 @@ public class SearchController {
     @GetMapping("/search")
     public SearchResponse search(@RequestParam(name = "q", defaultValue = "") String query,
                                  @RequestParam(name = "k", defaultValue = "10") int k,
-                                 @RequestParam(name = "lectureId", required = false) Long lectureId) {
-        return searchService.search(query, k, lectureId);
+                                 @RequestParam(name = "lectureId", required = false) Long lectureId,
+                                 @RequestParam(name = "mode", defaultValue = "baseline") String mode) {
+        return searchService.search(query, k, lectureId, SearchMode.parse(mode));
     }
 
     @GetMapping("/lectures")

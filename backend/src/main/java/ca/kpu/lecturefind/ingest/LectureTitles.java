@@ -1,5 +1,6 @@
 package ca.kpu.lecturefind.ingest;
 
+import java.util.Arrays;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -49,6 +50,43 @@ public final class LectureTitles {
         }
         Matcher week = WEEK_IN_NAME.matcher(fileName);
         return week.find() ? Integer.parseInt(week.group(1)) : null;
+    }
+
+    // Slide headings come before the first bullet. These are the bullet glyphs seen in the course PDFs.
+    private static final Pattern SLIDE_BULLET = Pattern.compile(
+            "[\\u2022\\u25CF\\u25AA\\u25A0\\u25E6\\u25CB\\u2023\\u2043\\u27A2\\u2756\\u3009\\uF0B7\\uF0A7\\uF0D8]");
+    // Manning-style section markers ("Sec. 6.2.1", "Ch. 5") sit in a slide corner and are not part of the heading.
+    private static final Pattern SECTION_MARK = Pattern.compile("(?i)\\b(Sec|Ch)\\.\\s*[\\d.]+");
+    // Attribution lines that survive boilerplate removal when PDFBox splits them differently on some pages.
+    private static final Pattern CREDIT = Pattern.compile(
+            "(?i)(Slides?\\s+(made\\s+and\\s+)?modified\\s+from|,?\\s*and\\s+slides\\s+from\\s+W\\.?\\s*Bruce\\s+Croft).*");
+    private static final Pattern NUMBER_ONLY = Pattern.compile("^\\d{1,3}$");
+    private static final int SLIDE_TITLE_WORDS = 12;
+
+    /**
+     * Heading of one slide: the text before the first bullet, without section markers,
+     * attribution text or slide numbers, cut to 12 words and 90 characters.
+     * Expects the page after boilerplate removal and before TextCleaner, so bullets and
+     * line breaks are still there. Returns "" when nothing usable is found.
+     */
+    public static String slideTitle(String page) {
+        if (page == null || page.isBlank()) {
+            return "";
+        }
+        StringBuilder kept = new StringBuilder();
+        for (String line : page.split("\\R")) {
+            String trimmed = line.strip();
+            if (trimmed.isEmpty() || NUMBER_ONLY.matcher(trimmed).matches()) {
+                continue;
+            }
+            kept.append(trimmed).append(' ');
+        }
+        String text = SECTION_MARK.matcher(kept).replaceAll(" ");
+        text = CREDIT.matcher(text).replaceFirst(" ");
+        String beforeBullet = SLIDE_BULLET.split(text, 2)[0];
+        String[] words = beforeBullet.strip().split("\\s+");
+        String title = String.join(" ", Arrays.copyOf(words, Math.min(words.length, SLIDE_TITLE_WORDS)));
+        return title.length() <= MAX_LENGTH ? title : title.substring(0, MAX_LENGTH).strip();
     }
 
     private static String shorten(String title) {
